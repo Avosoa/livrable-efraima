@@ -1,23 +1,31 @@
 const router = require("express").Router()
-const { PDFDocument, StandardFonts } = require("pdf-lib")
+const auth = require("../middleware/auth")
+const { generatePDF } = require("../services/pdf")
+const { sendEmail } = require("../services/email")
 
-router.get("/", async (req,res)=>{
-  const pdf = await PDFDocument.create()
-  const page = pdf.addPage()
+// GET PDF (protégé)
+router.get("/:id", auth, async (req, res) => {
+  try {
+    const fakeData = {
+      defunt: { nom: "Dupont", prenom: "Jean" },
+      total: 10000
+    }
 
-  const font = await pdf.embedFont(StandardFonts.Helvetica)
+    const pdf = await generatePDF(fakeData)
 
-  page.drawText("Succession Document", {
-    x: 50,
-    y: 700,
-    size: 20,
-    font
-  })
+    // envoi email automatique
+    await sendEmail("client@mail.com", Buffer.from(pdf))
 
-  const bytes = await pdf.save()
+    res.setHeader("Content-Type", "application/pdf")
+    res.setHeader(
+      "Content-Disposition",
+      "attachment; filename=succession.pdf"
+    )
 
-  res.setHeader("Content-Type","application/pdf")
-  res.send(Buffer.from(bytes))
+    res.send(Buffer.from(pdf))
+  } catch (err) {
+    res.status(500).json({ message: "Erreur PDF" })
+  }
 })
 
 module.exports = router

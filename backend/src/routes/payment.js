@@ -1,14 +1,44 @@
 const router = require("express").Router()
-const Stripe = require("stripe")
-const stripe = new Stripe(process.env.STRIPE_SECRET)
+const { createPaymentIntent, stripe } = require("../services/stripe")
 
-router.post("/create-intent", async (req,res)=>{
-  const payment = await stripe.paymentIntents.create({
-    amount: 9700,
-    currency: "eur"
-  })
+// CREATE PAYMENT INTENT
+router.post("/create-intent", async (req, res) => {
+  try {
+    const intent = await createPaymentIntent(9700)
 
-  res.json({ clientSecret: payment.client_secret })
+    res.json({
+      clientSecret: intent.client_secret
+    })
+  } catch (err) {
+    res.status(500).json({ message: "Erreur paiement" })
+  }
+})
+
+// WEBHOOK STRIPE
+router.post("/webhook", express.raw({ type: "application/json" }), (req, res) => {
+  const sig = req.headers["stripe-signature"]
+
+  let event
+
+  try {
+    event = stripe.webhooks.constructEvent(
+      req.body,
+      sig,
+      process.env.STRIPE_WEBHOOK_SECRET
+    )
+  } catch (err) {
+    return res.status(400).send(`Webhook Error`)
+  }
+
+  if (event.type === "payment_intent.succeeded") {
+    const paymentIntent = event.data.object
+
+    console.log("Paiement réussi:", paymentIntent.id)
+
+    // update DB: paid = true
+  }
+
+  res.json({ received: true })
 })
 
 module.exports = router
